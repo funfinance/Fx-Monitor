@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+httpx
+jinja2
+python-multipart
+pywebpush
+aiosqlite
+yfinance
+python-dotenv
+slowapi

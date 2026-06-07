@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FX Monitor</title>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+  <style>
+    /* ── Tokens ─────────────────────────────────────────────────────────────── */
+    :root {
+      /* spacing scale: 4 8 12 16 24 32 48 */
+      --sp-1: 4px;
+      --sp-2: 8px;
+      --sp-3: 12px;
+      --sp-4: 16px;
+      --sp-6: 24px;
+      --sp-8: 32px;
+      --sp-12: 48px;
+
+      --radius-sm: 6px;
+      --radius: 10px;
+      --radius-lg: 14px;
+
+      --sidebar-w: 288px;
+
+      /* dark palette */
+      --bg:        #0d0f14;
+      --surface:   #13161e;
+      --surface-2: #1c2030;
+      --surface-3: #242840;
+      --border:    rgba(255,255,255,.07);
+      --border-2:  rgba(255,255,255,.12);
+
+      --accent:    #5b7cff;
+      --accent-dim: rgba(91,124,255,.15);
+      --accent-hover: #4a6bef;
+
+      --positive:  #34d399;
+      --positive-dim: rgba(52,211,153,.12);
+      --positive-hover: #10b981;
+
+      --text:      #f0f2f8;
+      --text-2:    #8892b0;
+      --text-3:    #4a5270;
+
+      --shadow: 0 1px 3px rgba(0,0,0,.4), 0 4px 16px rgba(0,0,0,.2);
+    }
+
+    [data-theme="light"] {
+      --bg:        #f4f6fb;
+      --surface:   #ffffff;
+      --surface-2: #f0f3fa;
+      --surface-3: #e8ecf5;
+      --border:    rgba(0,0,0,.07);
+      --border-2:  rgba(0,0,0,.12);
+      --text:      #111827;
+      --text-2:    #6b7280;
+      --text-3:    #9ca3af;
+      --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.06);
+    }
+
+    /* ── Reset ──────────────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      transition: background .2s, color .2s;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      padding: 0 var(--sp-6);
+      height: 52px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+      z-index: 10;
+    }
+
+    .logo {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -.03em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .logo em { color: var(--accent); font-style: normal; }
+
+    .header-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--border-2);
+      margin: 0 var(--sp-2);
+      flex-shrink: 0;
+    }
+
+    .header-rate-block {
+      display: flex;
+      align-items: baseline;
+      gap: var(--sp-2);
+    }
+    #current-rate {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -.04em;
+      line-height: 1;
+      color: var(--text);
+    }
+    #pair-label {
+      font-size: 12px;
+      color: var(--text-2);
+      font-weight: 500;
+      letter-spacing: .02em;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      margin-left: auto;
+    }
+
+    .icon-btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 32px; height: 32px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-2);
+      cursor: pointer;
+      font-size: 14px;
+      transition: background .15s, color .15s, border-color .15s;
+      flex-shrink: 0;
+    }
+    .icon-btn:hover {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border-2);
+    }
+
+    /* ── Layout ─────────────────────────────────────────────────────────────── */
+    .layout {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    /* ── Sidebar ─────────────────────────────────────────────────────────────── */
+    .sidebar {
+      width: var(--sidebar-w);
+      min-width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      transition: width .28s cubic-bezier(.4,0,.2,1),
+                  min-width .28s cubic-bezier(.4,0,.2,1),
+                  opacity .2s;
+      flex-shrink: 0;
+    }
+    .sidebar.collapsed {
+      width: 0;
+      min-width: 0;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .sidebar-section {
+      padding: var(--sp-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-4);
+    }
+    .sidebar-section + .sidebar-section {
+      border-top: 1px solid var(--border);
+    }
+
+    .section-label {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: var(--text-3);
+    }
+
+    .field { display: flex; flex-direction: column; gap: var(--sp-1); }
+    .field label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-2);
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--sp-3);
+    }
+
+    select, input[type=date], input[type=number] {
+      width: 100%;
+      padding: var(--sp-2) var(--sp-3);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: border-color .15s, background .15s;
+      min-width: 0;
+    }
+    select:focus, input:focus {
+      border-color: var(--accent);
+      background: var(--surface-3);
+    }
+    select option { background: var(--surface-2); color: var(--text); }
+
+    .btn {
+      display: flex; align-items: center; justify-content: center;
+      width: 100%;
+      padding: var(--sp-2) var(--sp-4);
+      border-radius: var(--radius-sm);
+      border: none;
+      font-size: 13px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background .15s, transform .1s, opacity .15s;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(.97); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-outline {
+      background: var(--positive-dim);
+      color: var(--positive);
+      border: 1px solid rgba(52,211,153,.25);
+    }
+    .btn-outline:hover {
+      background: var(--positive);
+      color: #fff;
+      border-color: var(--positive);
+    }
+
+    #sub-status {
+      font-size: 12px;
+      color: var(--positive);
+      line-height: 1.5;
+      min-height: 18px;
+    }
+
+    /* ── Main ───────────────────────────────────────────────────────────────── */
+    .main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding: var(--sp-6);
+      gap: var(--sp-4);
+      overflow: hidden;
+    }
+
+    #chart {
+      flex: 1;
+      min-height: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    /* ── Alert list ─────────────────────────────────────────────────────────── */
+    .alert-item {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      padding: var(--sp-2) var(--sp-3);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+    }
+    .alert-item-info { flex: 1; min-width: 0; }
+    .alert-item-pair { font-weight: 600; color: var(--text); }
+    .alert-item-rule { color: var(--text-2); font-size: 11px; margin-top: 1px; }
+    .alert-delete {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: var(--text-3);
+      cursor: pointer;
+      font-size: 14px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      line-height: 1;
+      width: auto;
+      margin-top: 0;
+      transition: color .15s, background .15s;
+    }
+    .alert-delete:hover { color: #ef4444; background: rgba(239,68,68,.1); }
+    .alert-reactivate {
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: var(--accent);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 2px 4px;
+      border-radius: 4px;
+      line-height: 1;
+      width: auto;
+      margin-top: 0;
+      transition: color .15s, background .15s;
+    }
+    .alert-reactivate:hover { background: var(--accent-dim); }
+    .alert-status-notified { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+    #alerts-empty { font-size: 12px; color: var(--text-3); text-align: center; padding: var(--sp-2) 0; }
+
+    /* ── Scrollbar ──────────────────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 99px; }
+
+    /* ── Mobile ─────────────────────────────────────────────────────────────── */
+    @media (max-width: 640px) {
+      body { height: 100dvh; }
+
+      header { padding: 0 var(--sp-4); }
+
+      .sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: min(85vw, 320px) !important;
+        min-width: unset !important;
+        z-index: 200;
+        box-shadow: var(--shadow);
+        transform: translateX(0);
+        transition: transform .28s cubic-bezier(.4,0,.2,1), opacity .2s;
+      }
+      .sidebar.collapsed {
+        transform: translateX(-110%);
+        opacity: 1;
+        pointer-events: none;
+        width: min(85vw, 320px) !important;
+      }
+
+      .backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,.55);
+        z-index: 199;
+        backdrop-filter: blur(2px);
+      }
+      .backdrop.visible { display: block; }
+
+      .main { padding: var(--sp-4); gap: var(--sp-3); }
+      #current-rate { font-size: 18px; }
+    }
+  </style>
+  <script>window.__VAPID_PUBLIC_KEY__ = "{{ vapid_public_key }}";</script>
+</head>
+<body>
+
+  <header>
+    <button class="icon-btn" id="sidebar-toggle" title="Toggle sidebar">☰</button>
+    <div class="logo">FX<em>Monitor</em></div>
+    <div class="header-divider"></div>
+    <div class="header-rate-block">
+      <div id="current-rate">—</div>
+      <div id="pair-label"></div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="theme-toggle" title="Toggle theme">🌙</button>
+    </div>
+  </header>
+
+  <div class="backdrop" id="backdrop"></div>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+
+      <div class="sidebar-section">
+        <div class="section-label">Chart</div>
+
+        <div class="field">
+          <label>Source</label>
+          <select id="source"></select>
+        </div>
+        <div class="field">
+          <label>Base</label>
+          <select id="base"></select>
+        </div>
+        <div class="field">
+          <label>Quote</label>
+          <select id="quote"></select>
+        </div>
+        <div class="field">
+          <label>Interval</label>
+          <select id="interval">
+            <option value="1d">1 Day</option>
+            <option value="1h">1 Hour</option>
+            <option value="30m">30 Min</option>
+            <option value="15m">15 Min</option>
+            <option value="5m">5 Min</option>
+            <option value="1m">1 Min</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Start</label>
+          <input type="date" id="start" value="2023-01-01">
+        </div>
+        <div class="field">
+          <label>End</label>
+          <input type="date" id="end" value="{{ today }}">
+        </div>
+        <button class="btn btn-primary" id="load-btn">Load Chart</button>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">Alert</div>
+
+        <div class="field">
+          <label>Condition</label>
+          <select id="direction">
+            <option value="below">Falls below</option>
+            <option value="above">Rises above</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Target Rate</label>
+          <input type="number" id="target-rate" step="0.0001" placeholder="e.g. 145.00">
+        </div>
+        <button class="btn btn-outline" id="sub-btn">Subscribe Alert</button>
+        <div id="sub-status"></div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">My Alerts</div>
+        <div id="alerts-list"></div>
+      </div>
+
+    </aside>
+
+    <main class="main">
+      <div id="chart"></div>
+    </main>
+  </div>
+
+  <script src="/static/app.js?v={{ today }}"></script>
+  <script>
+    const html     = document.documentElement;
+    const sidebar  = document.getElementById("sidebar");
+    const backdrop = document.getElementById("backdrop");
+    const themeBtn = document.getElementById("theme-toggle");
+    const isMobile = () => window.innerWidth <= 640;
+
+    // theme
+    themeBtn.addEventListener("click", () => {
+      const dark = html.dataset.theme === "dark";
+      html.dataset.theme = dark ? "light" : "dark";
+      themeBtn.textContent = dark ? "☀️" : "🌙";
+    });
+
+    // sidebar
+    function resizeChart() {
+      const chart = document.getElementById("chart");
+      if (chart && chart.layout) Plotly.Plots.resize(chart);
+    }
+    function openSidebar()  {
+      sidebar.classList.remove("collapsed");
+      if (isMobile()) backdrop.classList.add("visible");
+      setTimeout(resizeChart, 300);
+    }
+    function closeSidebar() {
+      sidebar.classList.add("collapsed");
+      backdrop.classList.remove("visible");
+      setTimeout(resizeChart, 300);
+    }
+    function toggleSidebar() { sidebar.classList.contains("collapsed") ? openSidebar() : closeSidebar(); }
+
+    document.getElementById("sidebar-toggle").addEventListener("click", toggleSidebar);
+    backdrop.addEventListener("click", closeSidebar);
+
+    if (isMobile()) closeSidebar();
+  </script>
+</body>
+</html>

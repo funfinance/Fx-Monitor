@@ -1,0 +1,11 @@
+services:
+  fx-monitor:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data          # SQLite database
+      - ./vapid_private.pem:/app/vapid_private.pem:ro  # VAPID private key
+    env_file:
+      - .env
+    restart: unless-stopped

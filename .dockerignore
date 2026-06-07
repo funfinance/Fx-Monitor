@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+*.db
+.env
+data/
+vapid_private.pem
+test_*.py
+.DS_Store
