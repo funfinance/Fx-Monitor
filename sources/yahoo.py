@@ -1,4 +1,6 @@
 import asyncio
+import math
+from fastapi import HTTPException
 import yfinance as yf
 from sources.base import RateSource
 from sources import currency_flag
@@ -26,20 +28,39 @@ class YahooSource(RateSource):
     def _fetch_rate(self, base: str, quote: str) -> float:
         df = yf.Ticker(f"{base}{quote}=X").history(period="1d", interval="1m")
         if df.empty:
-            raise ValueError(f"No data for {base}/{quote}")
-        return float(df["Close"].iloc[-1])
+            raise LookupError(f"No data for {base}/{quote}")
+        closes = df["Close"].dropna()
+        if closes.empty:
+            raise LookupError(f"No valid close price for {base}/{quote}")
+        val = float(closes.iloc[-1])
+        if not math.isfinite(val):
+            raise LookupError(f"Invalid rate for {base}/{quote}")
+        return val
 
     def _fetch_history(self, base: str, quote: str, start: str, end: str, interval: str) -> list[dict]:
         df = yf.Ticker(f"{base}{quote}=X").history(start=start, end=end, interval=interval)
         if df.empty:
             return []
         df.index = df.index.tz_localize(None) if df.index.tzinfo is None else df.index.tz_convert(None)
-        return [{"date": str(idx), "rate": float(row["Close"])} for idx, row in df.iterrows()]
+        out = []
+        for idx, row in df.iterrows():
+            val = float(row["Close"])
+            if math.isfinite(val):
+                out.append({"date": str(idx), "rate": val})
+        return out
 
     async def get_rate(self, base: str, quote: str) -> float:
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self._fetch_rate, base, quote)
+        if base == quote:
+            return 1.0
+        try:
+            return await asyncio.to_thread(self._fetch_rate, base, quote)
+        except LookupError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Yahoo Finance error for {base}/{quote}: {e}")
 
     async def get_history(self, base: str, quote: str, start: str, end: str, interval: str = "1d") -> list[dict]:
-        loop = asyncio.get_event_loop()
-        return await loop.run_in_executor(None, self._fetch_history, base, quote, start, end, interval)
+        try:
+            return await asyncio.to_thread(self._fetch_history, base, quote, start, end, interval)
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"Yahoo Finance history error for {base}/{quote}: {e}")

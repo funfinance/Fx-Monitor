@@ -14,15 +14,18 @@ def _validate_currency(code: str):
     if not _CURRENCY_RE.match(code.upper()):
         raise HTTPException(status_code=400, detail=f"Invalid currency code: {code}")
 
+
 def _validate_source(name: str):
     if name not in sources.list_sources():
         raise HTTPException(status_code=400, detail=f"Unknown source: {name}")
 
-def _validate_date(date_str: str):
+
+def _validate_date(date_str: str) -> datetime:
     try:
-        datetime.fromisoformat(date_str)
+        return datetime.fromisoformat(date_str)
     except ValueError:
         raise HTTPException(status_code=400, detail=f"Invalid date format: {date_str}")
+
 
 def _validate_interval(interval: str):
     if interval not in _INTERVAL_ALLOWED:
@@ -47,8 +50,11 @@ async def get_rate(request: Request, base: str, quote: str, source: str = Query(
     _validate_source(source)
     _validate_currency(base)
     _validate_currency(quote)
-    rate = await sources.get_source(source).get_rate(base.upper(), quote.upper())
-    return {"base": base.upper(), "quote": quote.upper(), "rate": rate}
+    b, q = base.upper(), quote.upper()
+    if b == q:
+        return {"base": b, "quote": q, "rate": 1.0}
+    rate = await sources.get_source(source).get_rate(b, q)
+    return {"base": b, "quote": q, "rate": rate}
 
 
 @router.get("/history")
@@ -60,7 +66,12 @@ async def get_history(request: Request, base: str, quote: str, start: str, end: 
     _validate_currency(base)
     _validate_currency(quote)
     _validate_interval(interval)
-    _validate_date(start)
-    _validate_date(end)
-    data = await sources.get_source(source).get_history(base.upper(), quote.upper(), start, end, interval)
+    dt_start = _validate_date(start)
+    dt_end = _validate_date(end)
+    if dt_start > dt_end:
+        raise HTTPException(status_code=400, detail="Start date must not be after end date")
+    b, q = base.upper(), quote.upper()
+    if b == q:
+        return [{"date": start, "rate": 1.0}, {"date": end, "rate": 1.0}]
+    data = await sources.get_source(source).get_history(b, q, start, end, interval)
     return data

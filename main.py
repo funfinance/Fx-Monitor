@@ -1,16 +1,24 @@
 import asyncio
 import logging
-from contextlib import asynccontextmanager
+import os
+from contextlib import asynccontextmanager, suppress
 from datetime import date
 
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
+_TRUST_PROXY = os.getenv("TRUST_PROXY", "0") == "1"
+
 
 def _get_real_ip(request):
-    # Cloudflare passes real IP in CF-Connecting-IP
-    return request.headers.get("CF-Connecting-IP") or get_remote_address(request)
+    # Only trust CF-Connecting-IP when explicitly deployed behind Cloudflare / a trusted proxy
+    if _TRUST_PROXY:
+        cf_ip = request.headers.get("CF-Connecting-IP", "").strip()
+        if cf_ip:
+            return cf_ip
+    return get_remote_address(request)
+
 
 limiter = Limiter(key_func=_get_real_ip)
 
@@ -35,8 +43,12 @@ from services.monitor import poll_loop
 async def lifespan(app: FastAPI):
     await init_db()
     task = asyncio.create_task(poll_loop())
-    yield
-    task.cancel()
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(lifespan=lifespan)
